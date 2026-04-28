@@ -21,6 +21,7 @@ Message selection:
   --assistant                 Copy only assistant messages
   --turn N                    Copy turn N
   --from N --to M             Copy inclusive turn range
+  --with-tools                Include tool use and tool result blocks
 
 Other:
   --help                      Show this help
@@ -29,6 +30,7 @@ Environment:
   CLAUDE_HOME                  Defaults to ~/.claude
   CLAUDE_COPY_CACHE_FILE       Defaults to /tmp/claude-copy-index-$USER.tsv
   CLAUDE_COPY_CLIPBOARD=stdout Print instead of copying, useful for tests
+  CLAUDE_COPY_CLIPBOARD=PATH   Write Markdown to PATH instead of copying
 EOF
 }
 
@@ -206,12 +208,13 @@ _claude_copy_resolve_session_by_id() {
 }
 
 _claude_copy_render_session() {
-  local file="$1" role_filter="$2" from_turn="$3" to_turn="$4"
+  local file="$1" role_filter="$2" from_turn="$3" to_turn="$4" include_tools="$5"
 
   jq -r -s \
     --arg role_filter "$role_filter" \
     --argjson from_turn "$from_turn" \
-    --argjson to_turn "$to_turn" '
+    --argjson to_turn "$to_turn" \
+    --argjson include_tools "$include_tools" '
       def resolved_turn($turn; $max_turn):
         if $turn < 0 then
           ($max_turn + $turn + 1)
@@ -232,15 +235,79 @@ _claude_copy_render_session() {
           ""
         end;
 
+      def tool_result_text($block):
+        if ($block.content | type) == "string" then
+          $block.content
+        elif ($block.content | type) == "array" then
+          [
+            $block.content[]?
+            | if type == "string" then
+                .
+              elif .type == "text" then
+                .text
+              else
+                empty
+              end
+          ] | join("\n")
+        elif $block.content == null then
+          ""
+        else
+          ($block.content | tostring)
+        end;
+
+      def tool_use_items($row; $turn):
+        [
+          $row.message.content[]?
+          | select(.type == "tool_use")
+          | {
+              turn: $turn,
+              role: "tool",
+              text: (
+                "## Tool Use: " + (.name // "tool") + "\n\n" +
+                "```json\n" + ((.input // {}) | tojson) + "\n```\n"
+              )
+            }
+        ];
+
+      def tool_result_items($row; $turn):
+        [
+          $row.message.content[]?
+          | select(.type == "tool_result")
+          | {
+              turn: $turn,
+              role: "tool",
+              text: (
+                "## Tool Result" +
+                (if .is_error == true then " (error)" else "" end) +
+                "\n\n```text\n" + tool_result_text(.) + "\n```\n"
+              )
+            }
+        ];
+
       reduce .[] as $row (
         {turn: 0, out: []};
         if ($row.type == "user" and $row.message.role == "user") then
-          .turn += 1
-          | (text_content($row)) as $text
-          | if $text == "" then . else .out += [{turn: .turn, role: "user", text: $text}] end
+          (text_content($row)) as $text
+          | if $text != "" then
+              .turn += 1
+              | .out += [{turn: .turn, role: "user", text: $text}]
+            elif ($include_tools == 1 and .turn > 0) then
+              .out += tool_result_items($row; .turn)
+            else
+              .
+            end
         elif ($row.type == "assistant" and $row.message.role == "assistant" and .turn > 0) then
           (text_content($row)) as $text
-          | if $text == "" then . else .out += [{turn: .turn, role: "assistant", text: $text}] end
+          | if $text != "" then
+              .out += [{turn: .turn, role: "assistant", text: $text}]
+            else
+              .
+            end
+          | if $include_tools == 1 then
+              .out += tool_use_items($row; .turn)
+            else
+              .
+            end
         else
           .
         end
@@ -249,12 +316,18 @@ _claude_copy_render_session() {
       | (resolved_turn($from_turn; $state.turn)) as $resolved_from
       | (resolved_turn($to_turn; $state.turn)) as $resolved_to
       | $state.out[]
-      | select($role_filter == "both" or .role == $role_filter)
+      | select(
+          $role_filter == "both"
+          or .role == $role_filter
+          or (.role == "tool" and $role_filter == "assistant")
+        )
       | select(.turn >= $resolved_from and .turn <= $resolved_to)
       | if .role == "user" then
           "## User\n\n" + .text + "\n"
-        else
+        elif .role == "assistant" then
           "## Claude\n\n" + .text + "\n"
+        else
+          .text + "\n"
         end
     ' "$file"
 }
@@ -265,6 +338,14 @@ _claude_copy_deliver() {
   if [[ "${CLAUDE_COPY_CLIPBOARD:-}" == "stdout" ]]; then
     print -r -- "$content"
     return 0
+  fi
+
+  if [[ -n "${CLAUDE_COPY_CLIPBOARD:-}" ]]; then
+    local output_file="$CLAUDE_COPY_CLIPBOARD"
+    local output_dir="${output_file:h}"
+    mkdir -p "$output_dir" 2>/dev/null || return 1
+    print -rn -- "$content" > "$output_file"
+    return $?
   fi
 
   if command -v pbcopy >/dev/null 2>&1; then
@@ -300,6 +381,7 @@ claude-copy() {
   local global_scope=0
   local use_cache=1
   local force_reindex=0
+  local include_tools=0
   local arg
 
   while (( $# > 0 )); do
@@ -323,6 +405,10 @@ claude-copy() {
         ;;
       --no-cache)
         use_cache=0
+        shift
+        ;;
+      --with-tools)
+        include_tools=1
         shift
         ;;
       --last)
@@ -415,7 +501,7 @@ claude-copy() {
     file="$(_claude_copy_resolve_session_by_index "$selector_value" "$scope_cwd" "$use_cache" "$force_reindex")" || return $?
   fi
 
-  content="$(_claude_copy_render_session "$file" "$role_filter" "$from_turn" "$to_turn")"
+  content="$(_claude_copy_render_session "$file" "$role_filter" "$from_turn" "$to_turn" "$include_tools")"
   if [[ -z "$content" ]]; then
     print -u2 "claude-copy: no matching messages found"
     return 1

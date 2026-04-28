@@ -52,6 +52,7 @@ claude-copy --list
 claude-copy --global --list
 claude-copy --reindex --list
 claude-copy --no-cache --list
+claude-copy --with-tools
 ```
 
 筛选消息：
@@ -64,10 +65,11 @@ claude-copy --turn -1
 claude-copy --from 2 --to 5
 ```
 
-测试或管道：
+测试、管道或写文件：
 
 ```zsh
 CLAUDE_COPY_CLIPBOARD=stdout claude-copy --last
+CLAUDE_COPY_CLIPBOARD=./r1.md claude-copy --with-tools
 ```
 
 ### 说明
@@ -81,6 +83,8 @@ CLAUDE_COPY_CLIPBOARD=stdout claude-copy --last
 - 加 `--reindex` 强制重建缓存。
 - 加 `--no-cache` 跳过缓存。
 - 默认只复制 user / assistant 的文本块，不复制 tool output、thinking 或 progress 记录。
+- 加 `--with-tools` 会额外复制 tool use / tool result，并继续跳过 thinking。
+- `CLAUDE_COPY_CLIPBOARD=PATH` 会把 Markdown 写入文件路径，例如 `./r1.md`。
 - 目前只有 `--turn` 支持负数：`--turn -1` 表示最后一轮。
 - `--from` / `--to` 只支持正数。
 - Claude Code 本地 session JSONL 不是公开稳定 API，将来可能需要适配。
@@ -97,7 +101,6 @@ Apache-2.0。
 
 ### 待开发
 
-- `--with-tools`：复制 tool use / tool result。
 - `--timestamps`：保留消息时间。
 - 交互 picker：选择 session / turn。
 - 更稳的 schema 适配：Claude Code 本地 JSONL 不是公开稳定 API。
@@ -141,6 +144,7 @@ claude-copy --list
 claude-copy --global --list
 claude-copy --reindex --list
 claude-copy --no-cache --list
+claude-copy --with-tools
 ```
 
 Filter messages:
@@ -153,10 +157,11 @@ claude-copy --turn -1
 claude-copy --from 2 --to 5
 ```
 
-For tests or pipes:
+For tests, pipes, or file output:
 
 ```zsh
 CLAUDE_COPY_CLIPBOARD=stdout claude-copy --last
+CLAUDE_COPY_CLIPBOARD=./r1.md claude-copy --with-tools
 ```
 
 ### Notes
@@ -170,6 +175,8 @@ CLAUDE_COPY_CLIPBOARD=stdout claude-copy --last
 - Use `--reindex` to rebuild the cache.
 - Use `--no-cache` to skip the cache.
 - Copies user / assistant text blocks by default. Tool output, thinking, and progress records are skipped.
+- Use `--with-tools` to include tool use / tool result blocks while still skipping thinking.
+- Set `CLAUDE_COPY_CLIPBOARD=PATH` to write Markdown to a file path such as `./r1.md`.
 - Only `--turn` supports negative indexes for now. `--turn -1` means the last turn.
 - `--from` / `--to` only accept positive indexes.
 - Claude Code local session JSONL is not a stable public API. This may need updates.
@@ -190,8 +197,10 @@ CLAUDE_COPY_CLIPBOARD=stdout claude-copy --last
 | `/tmp` TSV session index cache | Done |
 | `--reindex` | Done |
 | `--no-cache` | Done |
+| `--with-tools` | Done |
 | Clipboard fallback | Done |
 | `CLAUDE_COPY_CLIPBOARD=stdout` | Done |
+| `CLAUDE_COPY_CLIPBOARD=PATH` | Done |
 
 ## Architecture
 
@@ -204,13 +213,12 @@ flowchart TD
   Cache -->|no| Scan["scan ~/.claude/projects"]
   TSV --> Resolve["resolve session file"]
   Scan --> Resolve
-  Resolve --> Render["render user / assistant text blocks"]
-  Render --> Clipboard["clipboard or stdout"]
+  Resolve --> Render["render selected Markdown blocks"]
+  Render --> Clipboard["clipboard, stdout, or file"]
 ```
 
 ## Roadmap
 
-- `--with-tools`: copy tool use / tool result.
 - `--timestamps`: keep message timestamps.
 - Interactive picker: choose session / turn.
 - Better schema compatibility: Claude Code local JSONL is not a stable public API.
