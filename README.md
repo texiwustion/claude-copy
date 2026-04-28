@@ -53,6 +53,7 @@ claude-copy --global --list
 claude-copy --reindex --list
 claude-copy --no-cache --list
 claude-copy --with-tools
+claude-copy --with-tools -o ./r1.md
 ```
 
 筛选消息：
@@ -69,7 +70,7 @@ claude-copy --from 2 --to 5
 
 ```zsh
 CLAUDE_COPY_CLIPBOARD=stdout claude-copy --last
-CLAUDE_COPY_CLIPBOARD=./r1.md claude-copy --with-tools
+claude-copy --with-tools -o ./r1.md
 ```
 
 ### 说明
@@ -84,7 +85,7 @@ CLAUDE_COPY_CLIPBOARD=./r1.md claude-copy --with-tools
 - 加 `--no-cache` 跳过缓存。
 - 默认只复制 user / assistant 的文本块，不复制 tool output、thinking 或 progress 记录。
 - 加 `--with-tools` 会额外复制 tool use / tool result，并继续跳过 thinking。
-- `CLAUDE_COPY_CLIPBOARD=PATH` 会把 Markdown 写入文件路径，例如 `./r1.md`。
+- 加 `-o PATH` 或 `--output PATH` 会把 Markdown 写入文件路径，例如 `./r1.md`。
 - 目前只有 `--turn` 支持负数：`--turn -1` 表示最后一轮。
 - `--from` / `--to` 只支持正数。
 - Claude Code 本地 session JSONL 不是公开稳定 API，将来可能需要适配。
@@ -145,6 +146,7 @@ claude-copy --global --list
 claude-copy --reindex --list
 claude-copy --no-cache --list
 claude-copy --with-tools
+claude-copy --with-tools -o ./r1.md
 ```
 
 Filter messages:
@@ -161,7 +163,7 @@ For tests, pipes, or file output:
 
 ```zsh
 CLAUDE_COPY_CLIPBOARD=stdout claude-copy --last
-CLAUDE_COPY_CLIPBOARD=./r1.md claude-copy --with-tools
+claude-copy --with-tools -o ./r1.md
 ```
 
 ### Notes
@@ -176,7 +178,7 @@ CLAUDE_COPY_CLIPBOARD=./r1.md claude-copy --with-tools
 - Use `--no-cache` to skip the cache.
 - Copies user / assistant text blocks by default. Tool output, thinking, and progress records are skipped.
 - Use `--with-tools` to include tool use / tool result blocks while still skipping thinking.
-- Set `CLAUDE_COPY_CLIPBOARD=PATH` to write Markdown to a file path such as `./r1.md`.
+- Use `-o PATH` or `--output PATH` to write Markdown to a file path such as `./r1.md`.
 - Only `--turn` supports negative indexes for now. `--turn -1` means the last turn.
 - `--from` / `--to` only accept positive indexes.
 - Claude Code local session JSONL is not a stable public API. This may need updates.
@@ -198,9 +200,9 @@ CLAUDE_COPY_CLIPBOARD=./r1.md claude-copy --with-tools
 | `--reindex` | Done |
 | `--no-cache` | Done |
 | `--with-tools` | Done |
+| `-o PATH` / `--output PATH` | Done |
 | Clipboard fallback | Done |
 | `CLAUDE_COPY_CLIPBOARD=stdout` | Done |
-| `CLAUDE_COPY_CLIPBOARD=PATH` | Done |
 
 ## Architecture
 

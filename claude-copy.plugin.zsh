@@ -22,6 +22,7 @@ Message selection:
   --turn N                    Copy turn N
   --from N --to M             Copy inclusive turn range
   --with-tools                Include tool use and tool result blocks
+  -o PATH, --output PATH      Write Markdown to PATH instead of copying
 
 Other:
   --help                      Show this help
@@ -30,7 +31,6 @@ Environment:
   CLAUDE_HOME                  Defaults to ~/.claude
   CLAUDE_COPY_CACHE_FILE       Defaults to /tmp/claude-copy-index-$USER.tsv
   CLAUDE_COPY_CLIPBOARD=stdout Print instead of copying, useful for tests
-  CLAUDE_COPY_CLIPBOARD=PATH   Write Markdown to PATH instead of copying
 EOF
 }
 
@@ -333,19 +333,22 @@ _claude_copy_render_session() {
 }
 
 _claude_copy_deliver() {
-  local content="$1"
+  local content="$1" output_file="$2"
 
-  if [[ "${CLAUDE_COPY_CLIPBOARD:-}" == "stdout" ]]; then
-    print -r -- "$content"
-    return 0
-  fi
-
-  if [[ -n "${CLAUDE_COPY_CLIPBOARD:-}" ]]; then
-    local output_file="$CLAUDE_COPY_CLIPBOARD"
+  if [[ -n "$output_file" ]]; then
+    if [[ "$output_file" == "-" ]]; then
+      print -r -- "$content"
+      return 0
+    fi
     local output_dir="${output_file:h}"
     mkdir -p "$output_dir" 2>/dev/null || return 1
     print -rn -- "$content" > "$output_file"
     return $?
+  fi
+
+  if [[ "${CLAUDE_COPY_CLIPBOARD:-}" == "stdout" ]]; then
+    print -r -- "$content"
+    return 0
   fi
 
   if command -v pbcopy >/dev/null 2>&1; then
@@ -382,6 +385,7 @@ claude-copy() {
   local use_cache=1
   local force_reindex=0
   local include_tools=0
+  local output_file=""
   local arg
 
   while (( $# > 0 )); do
@@ -410,6 +414,14 @@ claude-copy() {
       --with-tools)
         include_tools=1
         shift
+        ;;
+      -o|--output)
+        if (( $# < 2 )); then
+          print -u2 "claude-copy: $arg requires a path"
+          return 2
+        fi
+        output_file="$2"
+        shift 2
         ;;
       --last)
         selector="index"
@@ -507,5 +519,5 @@ claude-copy() {
     return 1
   fi
 
-  _claude_copy_deliver "$content"
+  _claude_copy_deliver "$content" "$output_file"
 }
